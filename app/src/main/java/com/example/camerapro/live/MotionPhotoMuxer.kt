@@ -5,7 +5,8 @@ import java.io.File
 
 object MotionPhotoMuxer {
     private const val XMP_HEADER = "http://ns.adobe.com/xap/1.0/\u0000"
-    private const val MOTION_XMP_TEMPLATE = """
+    
+    private val MOTION_XMP_TEMPLATE = """
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 5.1.0-jc003">
   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
     <rdf:Description rdf:about=""
@@ -21,7 +22,7 @@ object MotionPhotoMuxer {
           </rdf:li>
           <rdf:li rdf:parseType="Resource">
             <Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto"
-                Item:Length="%1\$d" Item:Padding="0"
+                Item:Length="%1${'$'}d" Item:Padding="0"
                 xmlns:Item="http://ns.google.com/photos/1.0/container/item/"/>
           </rdf:li>
         </rdf:Seq>
