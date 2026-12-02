@@ -34,7 +34,8 @@ class CameraController(private val context: Context) {
         camera = provider!!.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, videoCapture)
         
         try {
-            if (camera?.cameraInfo?.isPreviewStabilizationSupported == true) {
+            val cameraInfo = camera?.cameraInfo
+            if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) {
                 videoCapture?.setVideoStabilizationEnabled(true)
             }
         } catch (_: Exception) { }
