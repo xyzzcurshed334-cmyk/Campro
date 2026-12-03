@@ -1,9 +1,20 @@
 package com.example.camerapro.camera
 
 import android.content.Context
-import androidx.camera.core.*
+import android.util.Range
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.*
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -24,18 +35,34 @@ class CameraController(private val context: Context) {
         provider = suspendCancellableCoroutine { c ->
             fut.addListener({ c.resume(fut.get()) }, ContextCompat.getMainExecutor(context))
         }
-        val preview = Preview.Builder().setTargetFrameRate(Range(targetFps, targetFps)).build().also {
-            it.setSurfaceProvider(previewView.surfaceProvider)
-        }
-        imageCapture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
-        videoCapture = VideoCapture.withOutput(Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build())
+        
+        val preview = Preview.Builder()
+            .setTargetFrameRate(Range(targetFps, targetFps))
+            .build().also {
+                it.setSurfaceProvider(previewView.surfaceProvider)
+            }
+            
+        imageCapture = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .build()
+            
+        videoCapture = VideoCapture.withOutput(
+            Recorder.Builder()
+                .setQualitySelector(QualitySelector.from(Quality.HD))
+                .build()
+        )
         
         provider?.unbindAll()
-        camera = provider!!.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, videoCapture)
+        camera = provider!!.bindToLifecycle(
+            owner, 
+            CameraSelector.DEFAULT_BACK_CAMERA, 
+            preview, 
+            imageCapture, 
+            videoCapture
+        )
         
         try {
-            val cameraInfo = camera?.cameraInfo
-            if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) {
+            if (camera?.cameraInfo?.isPreviewStabilizationSupported == true) {
                 videoCapture?.setVideoStabilizationEnabled(true)
             }
         } catch (_: Exception) { }
@@ -43,11 +70,14 @@ class CameraController(private val context: Context) {
 
     suspend fun takePhotoToFile(file: File): Boolean = suspendCancellableCoroutine { c ->
         val cap = imageCapture ?: return@suspendCancellableCoroutine c.resume(false)
-        cap.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context),
+        cap.takePicture(
+            ImageCapture.OutputFileOptions.Builder(file).build(), 
+            ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(o: ImageCapture.OutputFileResults) { c.resume(true) }
                 override fun onError(e: ImageCaptureException) { c.resume(false) }
-            })
+            }
+        )
     }
 
     suspend fun recordClipToFile(file: File, durationMs: Long): Boolean = suspendCancellableCoroutine { c ->
@@ -68,14 +98,22 @@ class CameraController(private val context: Context) {
         val vc = videoCapture ?: run { onFinish(false); return }
         val opts = FileOutputOptions.Builder(file).build()
         val startTime = System.currentTimeMillis()
-        activeRecording = vc.output.prepareRecording(context, opts).withAudioEnabled().start(ContextCompat.getMainExecutor(context)) { ev ->
-            when (ev) {
-                is VideoRecordEvent.Status -> onStatus(System.currentTimeMillis() - startTime)
-                is VideoRecordEvent.Finalize -> { activeRecording = null; onFinish(!ev.hasError()) }
-                else -> {}
+        
+        activeRecording = vc.output.prepareRecording(context, opts)
+            .withAudioEnabled()
+            .start(ContextCompat.getMainExecutor(context)) { ev ->
+                when (ev) {
+                    is VideoRecordEvent.Status -> onStatus(System.currentTimeMillis() - startTime)
+                    is VideoRecordEvent.Finalize -> { 
+                        activeRecording = null
+                        onFinish(!ev.hasError()) 
+                    }
+                    else -> {}
+                }
             }
-        }
     }
 
-    fun stopRecording() { try { activeRecording?.stop() } catch (_: Exception) {} }
+    fun stopRecording() { 
+        try { activeRecording?.stop() } catch (_: Exception) {} 
+    }
 }
