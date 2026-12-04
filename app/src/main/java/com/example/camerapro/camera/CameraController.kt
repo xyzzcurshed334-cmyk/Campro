@@ -1,3 +1,5 @@
+@file:OptIn(androidx.camera.core.ExperimentalGetImage::class, androidx.camera.video.ExperimentalVideo::class)
+
 package com.example.camerapro.camera
 
 import android.content.Context
@@ -30,7 +32,7 @@ class CameraController(private val context: Context) {
     private var activeRecording: Recording? = null
     val isRecording get() = activeRecording != null
 
-    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 60) {
+    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 30) {
         val fut = ProcessCameraProvider.getInstance(context)
         provider = suspendCancellableCoroutine { c ->
             fut.addListener({ c.resume(fut.get()) }, ContextCompat.getMainExecutor(context))
@@ -48,7 +50,7 @@ class CameraController(private val context: Context) {
             
         val videoCap = VideoCapture.withOutput(
             Recorder.Builder()
-                .setQualitySelector(QualitySelector.from(Quality.HD))
+                .setQualitySelector(QualitySelector.from(Quality.FHD))
                 .build()
         )
         videoCapture = videoCap
@@ -63,18 +65,16 @@ class CameraController(private val context: Context) {
         )
         camera = boundCamera
 
-        // --- KODE STABILIZER YANG SUDAH DIPERBAIKI ---
-        // Kita cek dulu apakah kameranya benar-benar ada (tidak null)
-        // Baru kita nyalakan stabilizernya jika HP mendukung.
+        // --- BAGIAN STABILIZER ---
         try {
             val cameraInfo = boundCamera.cameraInfo
             if (cameraInfo.isPreviewStabilizationSupported) {
+                // Coba aktifkan stabilizer
                 videoCap.setVideoStabilizationEnabled(true)
             }
         } catch (e: Exception) {
-            // Abaikan jika HP tidak support, agar aplikasi tidak crash
+            // Abaikan jika HP tidak mendukung
         }
-        // ---------------------------------------------
     }
 
     suspend fun takePhotoToFile(file: File): Boolean = suspendCancellableCoroutine { c ->
