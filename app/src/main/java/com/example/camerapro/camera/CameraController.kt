@@ -18,6 +18,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.example.camerapro.ui.FlashMode
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import kotlin.coroutines.resume
@@ -30,7 +31,7 @@ class CameraController(private val context: Context) {
     private var activeRecording: Recording? = null
     val isRecording get() = activeRecording != null
 
-    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 30) {
+    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 60) {
         val fut = ProcessCameraProvider.getInstance(context)
         provider = suspendCancellableCoroutine { c ->
             fut.addListener({ c.resume(fut.get()) }, ContextCompat.getMainExecutor(context))
@@ -44,6 +45,7 @@ class CameraController(private val context: Context) {
             
         imageCapture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setFlashMode(ImageCapture.FLASH_MODE_AUTO) // Default Auto
             .build()
             
         val videoCap = VideoCapture.withOutput(
@@ -63,20 +65,20 @@ class CameraController(private val context: Context) {
         )
         camera = boundCamera
 
-        // --- JURUS REFLECTION (ANTI ERROR COMPILE) ---
         try {
             val cameraInfo = boundCamera.cameraInfo
-            // Panggil fungsi isPreviewStabilizationSupported secara paksa
-            val isSupportedMethod = cameraInfo.javaClass.getMethod("isPreviewStabilizationSupported")
-            val isSupported = isSupportedMethod.invoke(cameraInfo) as Boolean
-            
-            if (isSupported) {
-                // Panggil fungsi setVideoStabilizationEnabled secara paksa
-                val setEnabledMethod = videoCap.javaClass.getMethod("setVideoStabilizationEnabled", Boolean::class.java)
-                setEnabledMethod.invoke(videoCap, true)
+            if (cameraInfo.isPreviewStabilizationSupported) {
+                videoCap.setVideoStabilizationEnabled(true)
             }
-        } catch (e: Exception) {
-            // Jika HP tidak mendukung atau fungsi tidak ada, diamkan saja (tidak crash)
+        } catch (e: Exception) { }
+    }
+
+    // Fungsi untuk mengubah mode Flash
+    fun setFlashMode(mode: FlashMode) {
+        imageCapture?.flashMode = when (mode) {
+            FlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
+            FlashMode.ON -> ImageCapture.FLASH_MODE_ON
+            FlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
         }
     }
 
