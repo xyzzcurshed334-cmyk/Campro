@@ -46,26 +46,35 @@ class CameraController(private val context: Context) {
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .build()
             
-        videoCapture = VideoCapture.withOutput(
+        val videoCap = VideoCapture.withOutput(
             Recorder.Builder()
                 .setQualitySelector(QualitySelector.from(Quality.HD))
                 .build()
         )
+        videoCapture = videoCap
         
         provider?.unbindAll()
-        camera = provider!!.bindToLifecycle(
+        val boundCamera = provider!!.bindToLifecycle(
             owner, 
             CameraSelector.DEFAULT_BACK_CAMERA, 
             preview, 
             imageCapture, 
-            videoCapture
+            videoCap
         )
-        
+        camera = boundCamera
+
+        // --- KODE STABILIZER YANG SUDAH DIPERBAIKI ---
+        // Kita cek dulu apakah kameranya benar-benar ada (tidak null)
+        // Baru kita nyalakan stabilizernya jika HP mendukung.
         try {
-            if (camera?.cameraInfo?.isPreviewStabilizationSupported == true) {
-                videoCapture?.setVideoStabilizationEnabled(true)
+            val cameraInfo = boundCamera.cameraInfo
+            if (cameraInfo.isPreviewStabilizationSupported) {
+                videoCap.setVideoStabilizationEnabled(true)
             }
-        } catch (_: Exception) { }
+        } catch (e: Exception) {
+            // Abaikan jika HP tidak support, agar aplikasi tidak crash
+        }
+        // ---------------------------------------------
     }
 
     suspend fun takePhotoToFile(file: File): Boolean = suspendCancellableCoroutine { c ->
