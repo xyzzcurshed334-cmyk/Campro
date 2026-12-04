@@ -1,3 +1,4 @@
+@file:OptIn(androidx.camera.core.ExperimentalGetImage::class, androidx.camera.video.ExperimentalVideo::class)
 package com.example.camerapro.camera
 
 import android.content.Context
