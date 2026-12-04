@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -42,10 +41,7 @@ import java.io.File
 fun CameraScreen() {
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(false) }
-    
-    // State UI
     var isRecording by remember { mutableStateOf(false) }
-    var isFlashOn by remember { mutableStateOf(false) }
     var isStabilizerOn by remember { mutableStateOf(true) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
@@ -67,7 +63,6 @@ fun CameraScreen() {
         return
     }
 
-    // --- INIT CAMERA2 ---
     var cameraDevice: CameraDevice? by remember { mutableStateOf(null) }
     var captureSession: CameraCaptureSession? by remember { mutableStateOf(null) }
     var mediaRecorder: MediaRecorder? by remember { mutableStateOf(null) }
@@ -85,7 +80,6 @@ fun CameraScreen() {
         }
     }
 
-    // Fungsi Ambil Foto
     fun takePhoto() {
         val device = cameraDevice ?: return
         val session = captureSession ?: return
@@ -102,7 +96,6 @@ fun CameraScreen() {
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
                 
-                // Simpan ke Galeri
                 val name = "IMG_${System.currentTimeMillis()}.jpg"
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -118,7 +111,6 @@ fun CameraScreen() {
 
             val captureBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             captureBuilder.addTarget(imageReader.surface)
-            captureBuilder.set(CaptureRequest.FLASH_MODE, if (isFlashOn) CaptureRequest.FLASH_MODE_ON else CaptureRequest.FLASH_MODE_OFF)
             session.capture(captureBuilder.build(), null, backgroundHandler)
             
         } catch (e: Exception) {
@@ -126,7 +118,6 @@ fun CameraScreen() {
         }
     }
 
-    // Fungsi Rekam Video (Sederhana)
     fun toggleVideo() {
         if (isRecording) {
             mediaRecorder?.stop()
@@ -176,7 +167,6 @@ fun CameraScreen() {
         }
     }
 
-    // --- UI LAYOUT ---
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
@@ -218,33 +208,21 @@ fun CameraScreen() {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top Bar
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Flash: ${if(isFlashOn) "On" else "Off"}", color = Color.Yellow, modifier = Modifier.clickable {
-                isFlashOn = !isFlashOn
-            })
             Text("1080p 60fps", color = Color.White)
             Text("Stab: ${if(isStabilizerOn) "On" else "Off"}", color = if(isStabilizerOn) Color.Green else Color.Red, modifier = Modifier.clickable { isStabilizerOn = !isStabilizerOn })
         }
 
-        // Bottom Controls
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
                     .background(if (isRecording) Color.Red else Color.White, CircleShape)
-                    .clickable {
-                        if (isRecording) toggleVideo() else {
-                            // Tahan untuk rekam video, klik pendek untuk foto
-                            // Sementara kita buat klik = foto
-                            takePhoto() 
-                        }
-                    }
+                    .clickable { takePhoto() }
             ) {
                 if(isRecording) Box(Modifier.size(24.dp).background(Color.White))
             }
             Spacer(Modifier.height(10.dp))
-            // Tombol kecil untuk mulai/stop video (mengakali fitur tahan)
             Text(if(isRecording) "Stop Rekaman" else "Mulai Rekaman", color = Color.Yellow, modifier = Modifier.clickable { toggleVideo() })
         }
     }
