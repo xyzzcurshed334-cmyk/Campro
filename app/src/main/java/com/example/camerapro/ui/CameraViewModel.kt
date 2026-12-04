@@ -4,8 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.camerapro.camera.CameraController
-import com.example.camerapro.filter.CinematicFilter
-import com.example.camerapro.filter.applyFilter
 import com.example.camerapro.gallery.GallerySaver
 import com.example.camerapro.live.MotionPhotoCapture
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,15 +11,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class CameraMode { PHOTO, LIVE, VIDEO, CINEMA }
+enum class CameraMode { PHOTO, VIDEO, CINEMA }
+enum class FlashMode { AUTO, ON, OFF } // Tambahan status flash
 
 class CameraViewModel(app: Application) : AndroidViewModel(app) {
     val controller = CameraController(app)
     private val liveCapture = MotionPhotoCapture(app, controller)
-    private val _mode = MutableStateFlow(CameraMode.LIVE)
+    
+    private val _mode = MutableStateFlow(CameraMode.PHOTO)
     val mode = _mode.asStateFlow()
-    private val _filter = MutableStateFlow(CinematicFilter.NONE)
-    val filter = _filter.asStateFlow()
+
+    private val _isLivePhotoEnabled = MutableStateFlow(false)
+    val isLivePhotoEnabled = _isLivePhotoEnabled.asStateFlow()
+
+    // Status Flash
+    private val _flashMode = MutableStateFlow(FlashMode.AUTO)
+    val flashMode = _flashMode.asStateFlow()
+
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _recording = MutableStateFlow(false)
@@ -34,16 +40,26 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun setMode(m: CameraMode) {
         if (_recording.value) stopVideo()
         _mode.value = m
-        if (m == CameraMode.CINEMA && _filter.value == CinematicFilter.NONE) _filter.value = CinematicFilter.CINEMA
-        if (m != CameraMode.CINEMA && m != CameraMode.VIDEO) _filter.value = CinematicFilter.NONE
     }
 
-    fun setFilter(f: CinematicFilter) { _filter.value = f }
+    fun toggleLivePhoto() {
+        _isLivePhotoEnabled.value = !_isLivePhotoEnabled.value
+    }
+
+    fun toggleFlash() {
+        _flashMode.value = when (_flashMode.value) {
+            FlashMode.AUTO -> FlashMode.ON
+            FlashMode.ON -> FlashMode.OFF
+            FlashMode.OFF -> FlashMode.AUTO
+        }
+        controller.setFlashMode(_flashMode.value)
+    }
 
     fun shutter() {
         when (_mode.value) {
-            CameraMode.PHOTO -> capturePhoto()
-            CameraMode.LIVE -> captureLive()
+            CameraMode.PHOTO -> {
+                if (_isLivePhotoEnabled.value) captureLive() else capturePhoto()
+            }
             CameraMode.VIDEO, CameraMode.CINEMA -> toggleVideo()
         }
     }
@@ -56,11 +72,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             val raw = File(getApplication<Application>().cacheDir, "photo_$ts.jpg")
             val ok = controller.takePhotoToFile(raw)
             if (ok) {
-                val filtered = applyFilter(android.graphics.BitmapFactory.decodeFile(raw.absolutePath), _filter.value)
-                val out = File(getApplication<Application>().cacheDir, "photoF_$ts.jpg")
-                out.outputStream().use { filtered.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
-                val saved = GallerySaver.saveFileAsJpeg(getApplication(), out)
-                raw.delete(); out.delete()
+                val saved = GallerySaver.saveFileAsJpeg(getApplication(), raw)
+                raw.delete()
                 _toast.value = if (saved) "Foto tersimpan" else "Gagal simpan"
             } else _toast.value = "Gagal ambil foto"
             _busy.value = false
