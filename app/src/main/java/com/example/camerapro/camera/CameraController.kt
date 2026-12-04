@@ -30,7 +30,7 @@ class CameraController(private val context: Context) {
     private var activeRecording: Recording? = null
     val isRecording get() = activeRecording != null
 
-    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 30) {
+    suspend fun bind(owner: LifecycleOwner, previewView: PreviewView, targetFps: Int = 60) {
         val fut = ProcessCameraProvider.getInstance(context)
         provider = suspendCancellableCoroutine { c ->
             fut.addListener({ c.resume(fut.get()) }, ContextCompat.getMainExecutor(context))
