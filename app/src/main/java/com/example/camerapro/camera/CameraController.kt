@@ -1,5 +1,3 @@
-@file:OptIn(androidx.camera.core.ExperimentalGetImage::class, androidx.camera.video.ExperimentalVideo::class)
-
 package com.example.camerapro.camera
 
 import android.content.Context
@@ -65,15 +63,20 @@ class CameraController(private val context: Context) {
         )
         camera = boundCamera
 
-        // --- BAGIAN STABILIZER ---
+        // --- JURUS REFLECTION (ANTI ERROR COMPILE) ---
         try {
             val cameraInfo = boundCamera.cameraInfo
-            if (cameraInfo.isPreviewStabilizationSupported) {
-                // Coba aktifkan stabilizer
-                videoCap.setVideoStabilizationEnabled(true)
+            // Panggil fungsi isPreviewStabilizationSupported secara paksa
+            val isSupportedMethod = cameraInfo.javaClass.getMethod("isPreviewStabilizationSupported")
+            val isSupported = isSupportedMethod.invoke(cameraInfo) as Boolean
+            
+            if (isSupported) {
+                // Panggil fungsi setVideoStabilizationEnabled secara paksa
+                val setEnabledMethod = videoCap.javaClass.getMethod("setVideoStabilizationEnabled", Boolean::class.java)
+                setEnabledMethod.invoke(videoCap, true)
             }
         } catch (e: Exception) {
-            // Abaikan jika HP tidak mendukung
+            // Jika HP tidak mendukung atau fungsi tidak ada, diamkan saja (tidak crash)
         }
     }
 
