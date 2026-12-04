@@ -203,7 +203,7 @@ fun CameraScreen() {
                         override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
                         override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
                     }
-                })
+                }})
             },
             modifier = Modifier.fillMaxSize()
         )
