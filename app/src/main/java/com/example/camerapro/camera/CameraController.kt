@@ -1,19 +1,16 @@
 package com.example.camerapro.camera
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recorder
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoCapture
-import androidx.camera.video.VideoRecordEvent
+import androidx.camera.video.*
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -27,10 +24,7 @@ class CameraController(private val context: Context) {
     var videoCapture: VideoCapture<Recorder>? = null; private set
     var camera: Camera? = null; private set
     private var activeRecording: Recording? = null
-    
-    // Menyimpan status apakah HP mendukung stabilizer
     var isStabilizationSupported = false; private set
-    val isRecording get() = activeRecording != null
 
     suspend fun bind(owner: LifecycleOwner, previewView: PreviewView) {
         val fut = ProcessCameraProvider.getInstance(context)
@@ -57,56 +51,77 @@ class CameraController(private val context: Context) {
             owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, videoCap
         )
         
-        // Cek apakah HP mendukung stabilizer (TANPA BIKIN ERROR)
         try {
             val cameraInfo = camera?.cameraInfo
             if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) {
                 isStabilizationSupported = true
             }
-        } catch (e: Exception) {
-            isStabilizationSupported = false
-        }
+        } catch (e: Exception) { }
     }
 
-    // Fungsi untuk menyalakan/mematikan stabilizer
     fun setStabilization(enabled: Boolean) {
-        if (isStabilizationSupported) {
-            videoCapture?.setVideoStabilizationEnabled(enabled)
+        if (isStabilizationSupported) videoCapture?.setVideoStabilizationEnabled(enabled)
+    }
+
+    fun setFlashMode(mode: Int) {
+        imageCapture?.flashMode = when (mode) {
+            0 -> ImageCapture.FLASH_MODE_AUTO
+            1 -> ImageCapture.FLASH_MODE_ON
+            else -> ImageCapture.FLASH_MODE_OFF
         }
     }
 
     fun setZoom(zoomRatio: Float) {
         camera?.cameraControl?.setZoomRatio(zoomRatio)
     }
-    
     fun getMaxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
     fun getMinZoom(): Float = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
 
-    suspend fun takePhotoToFile(file: File): Boolean = suspendCancellableCoroutine { c ->
-        val cap = imageCapture ?: return@suspendCancellableCoroutine c.resume(false)
-        cap.takePicture(
-            ImageCapture.OutputFileOptions.Builder(file).build(), 
-            ContextCompat.getMainExecutor(context),
+    suspend fun takePhotoToGallery(): Uri? = suspendCancellableCoroutine { c ->
+        val cap = imageCapture ?: return@suspendCancellableCoroutine c.resume(null)
+        val name = "IMG_${System.currentTimeMillis()}.jpg"
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/CameraPro")
+        }
+        val outputOptions = ImageCapture.OutputFileOptions.Builder(
+            context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues
+        ).build()
+
+        cap.takePicture(outputOptions, ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(o: ImageCapture.OutputFileResults) { c.resume(true) }
-                override fun onError(e: ImageCaptureException) { c.resume(false) }
-            }
-        )
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    c.resume(outputFileResults.savedUri)
+                }
+                override fun onError(exception: ImageCaptureException) {
+                    c.resume(null)
+                }
+            })
     }
 
-    fun startRecording(file: File, onStatus: (Long) -> Unit, onFinish: (Boolean) -> Unit) {
+    fun startRecordingToGallery(onStatus: (Long) -> Unit, onFinish: (Boolean, Uri?) -> Unit) {
         if (activeRecording != null) return
-        val vc = videoCapture ?: run { onFinish(false); return }
-        val opts = FileOutputOptions.Builder(file).build()
-        val startTime = System.currentTimeMillis()
+        val vc = videoCapture ?: run { onFinish(false, null); return }
         
-        activeRecording = vc.output.prepareRecording(context, opts).withAudioEnabled()
+        val name = "VID_${System.currentTimeMillis()}.mp4"
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/CameraPro")
+        }
+        val mediaStoreOutput = MediaStoreOutputOptions.Builder(
+            context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        ).setContentValues(contentValues).build()
+
+        val startTime = System.currentTimeMillis()
+        activeRecording = vc.output.prepareRecording(context, mediaStoreOutput).withAudioEnabled()
             .start(ContextCompat.getMainExecutor(context)) { ev ->
                 when (ev) {
                     is VideoRecordEvent.Status -> onStatus(System.currentTimeMillis() - startTime)
                     is VideoRecordEvent.Finalize -> { 
                         activeRecording = null
-                        onFinish(!ev.hasError()) 
+                        onFinish(!ev.hasError(), ev.outputResults.outputUri)
                     }
                     else -> {}
                 }
