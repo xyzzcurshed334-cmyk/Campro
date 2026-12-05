@@ -1,28 +1,11 @@
 package com.example.camerapro.ui
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.ContentValues
-import android.content.Context
-import android.content.pm.PackageManager
-import android.graphics.ImageFormat
-import android.graphics.SurfaceTexture
-import android.hardware.camera2.*
-import android.media.ImageReader
-import android.media.MediaRecorder
-import android.os.Build
-import android.os.Handler
-import android.os.HandlerThread
-import android.provider.MediaStore
-import android.util.Log
-import android.view.Surface
-import android.view.TextureView
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.view.ViewGroup
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -30,200 +13,90 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import java.io.File
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 
-@SuppressLint("MissingPermission")
 @Composable
-fun CameraScreen() {
-    val context = LocalContext.current
-    var hasPermission by remember { mutableStateOf(false) }
-    var isRecording by remember { mutableStateOf(false) }
-    var isStabilizerOn by remember { mutableStateOf(true) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
-        hasPermission = perms.values.all { it }
-    }
-
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-        } else {
-            hasPermission = true
-        }
-    }
-
-    if (!hasPermission) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text("Izin Kamera Dibutuhkan", color = Color.White)
-        }
-        return
-    }
-
-    var cameraDevice: CameraDevice? by remember { mutableStateOf(null) }
-    var captureSession: CameraCaptureSession? by remember { mutableStateOf(null) }
-    var mediaRecorder: MediaRecorder? by remember { mutableStateOf(null) }
-    var backgroundThread: HandlerThread? by remember { mutableStateOf(null) }
-    var backgroundHandler: Handler? by remember { mutableStateOf(null) }
-    val cameraId = "0"
-
-    DisposableEffect(Unit) {
-        backgroundThread = HandlerThread("CameraBackground").also { it.start() }
-        backgroundHandler = Handler(backgroundThread!!.looper)
-        onDispose {
-            captureSession?.close()
-            cameraDevice?.close()
-            backgroundThread?.quitSafely()
-        }
-    }
-
-    fun takePhoto() {
-        val device = cameraDevice ?: return
-        val session = captureSession ?: return
-        try {
-            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val characteristics = manager.getCameraCharacteristics(cameraId)
-            val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            val largest = map?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.height * it.width } ?: return
-
-            val imageReader = ImageReader.newInstance(largest.width, largest.height, ImageFormat.JPEG, 1)
-            imageReader.setOnImageAvailableListener({ reader ->
-                val image = reader.acquireLatestImage()
-                val buffer = image.planes[0].buffer
-                val bytes = ByteArray(buffer.remaining())
-                buffer.get(bytes)
-                
-                val name = "IMG_${System.currentTimeMillis()}.jpg"
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CameraPro")
-                }
-                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                context.contentResolver.openOutputStream(uri!!)?.use { it.write(bytes) }
-                image.close()
-                imageReader.close()
-                Toast.makeText(context, "Foto tersimpan!", Toast.LENGTH_SHORT).show()
-            }, backgroundHandler)
-
-            val captureBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
-            captureBuilder.addTarget(imageReader.surface)
-            session.capture(captureBuilder.build(), null, backgroundHandler)
-            
-        } catch (e: Exception) {
-            Log.e("Camera2", "Gagal foto", e)
-        }
-    }
-
-    fun toggleVideo() {
-        if (isRecording) {
-            mediaRecorder?.stop()
-            mediaRecorder?.reset()
-            mediaRecorder?.release()
-            mediaRecorder = null
-            isRecording = false
-            Toast.makeText(context, "Video tersimpan!", Toast.LENGTH_SHORT).show()
-        } else {
-            val device = cameraDevice ?: return
-            try {
-                val file = File(context.getExternalFilesDir(null), "VID_${System.currentTimeMillis()}.mp4")
-                mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
-                
-                mediaRecorder?.apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                    setVideoSource(MediaRecorder.VideoSource.SURFACE)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                    setOutputFile(file.absolutePath)
-                    setVideoEncodingBitRate(10000000)
-                    setVideoFrameRate(60)
-                    setVideoSize(1920, 1080)
-                    setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    prepare()
-                }
-
-                val surface = mediaRecorder!!.surface
-                val captureBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
-                captureBuilder.addTarget(surface)
-                captureBuilder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if(isStabilizerOn) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
-
-                device.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
-                    override fun onConfigured(session: CameraCaptureSession) {
-                        captureSession = session
-                        session.setRepeatingRequest(captureBuilder.build(), null, backgroundHandler)
-                        mediaRecorder?.start()
-                        isRecording = true
-                    }
-                    override fun onConfigureFailed(session: CameraCaptureSession) {}
-                }, backgroundHandler)
-
-            } catch (e: Exception) {
-                Log.e("Camera2", "Gagal rekam", e)
-                isRecording = false
-            }
-        }
-    }
+fun CameraScreen(vm: CameraViewModel = viewModel()) {
+    val lifecycle = LocalLifecycleOwner.current
+    val mode by vm.mode.collectAsState()
+    val zoom by vm.zoom.collectAsState()
+    var isStabEnabled by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
-                TextureView(ctx).apply {
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                            val manager = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                            try {
-                                manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
-                                    override fun onOpened(camera: CameraDevice) {
-                                        cameraDevice = camera
-                                        val surface = Surface(surfaceTexture)
-                                        val captureBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
-                                        captureBuilder.addTarget(surface)
-                                        
-                                        if (isStabilizerOn) {
-                                            captureBuilder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
-                                        }
-
-                                        camera.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
-                                            override fun onConfigured(session: CameraCaptureSession) {
-                                                captureSession = session
-                                                session.setRepeatingRequest(captureBuilder.build(), null, backgroundHandler)
-                                            }
-                                            override fun onConfigureFailed(session: CameraCaptureSession) {}
-                                        }, backgroundHandler)
-                                    }
-                                    override fun onDisconnected(camera: CameraDevice) { camera.close() }
-                                    override fun onError(camera: CameraDevice, error: Int) { camera.close() }
-                                }, backgroundHandler)
-                            } catch (e: Exception) { Log.e("Camera2", "Gagal buka kamera", e) }
-                        }
-                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
-                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
-                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
-                    }
-                }})
+                PreviewView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                }
             },
-            modifier = Modifier.fillMaxSize()
+            update = { pv -> scope.launch { vm.controller.bind(lifecycle, pv) } },
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTransformGestures { _, _, zoomChange, _ -> vm.updateZoomFromPinch(zoomChange) }
+            }
         )
 
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("1080p 60fps", color = Color.White)
-            Text("Stab: ${if(isStabilizerOn) "On" else "Off"}", color = if(isStabilizerOn) Color.Green else Color.Red, modifier = Modifier.clickable { isStabilizerOn = !isStabilizerOn })
+        // TOP BAR: Indikator Zoom & Tombol Stabilizer
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Tombol Stabilizer (Hanya muncul jika HP support)
+            if (vm.controller.isStabilizationSupported) {
+                Text(
+                    text = "Stab: ${if(isStabEnabled) "On" else "Off"}",
+                    color = if(isStabEnabled) Color.Green else Color.Red,
+                    modifier = Modifier.clickable { 
+                        isStabEnabled = !isStabEnabled
+                        vm.controller.setStabilization(isStabEnabled)
+                    }
+                )
+            } else {
+                Spacer(Modifier.width(1.dp)) // Placeholder jika tidak support
+            }
+
+            // Indikator Zoom
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
+                    Text(
+                        text = "${z}x",
+                        color = if (zoom == z) Color.Yellow else Color.White,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { vm.setZoom(z) }
+                    )
+                }
+            }
         }
 
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
-                    .background(if (isRecording) Color.Red else Color.White, CircleShape)
-                    .clickable { takePhoto() }
-            ) {
-                if(isRecording) Box(Modifier.size(24.dp).background(Color.White))
+        // BOTTOM CONTROLS
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(bottom = 30.dp)) {
+                ModeText("FOTO", mode == CameraMode.PHOTO) { vm.setMode(CameraMode.PHOTO) }
+                ModeText("VIDEO", mode == CameraMode.VIDEO) { vm.setMode(CameraMode.VIDEO) }
+                ModeText("CINEMA", mode == CameraMode.CINEMA) { vm.setMode(CameraMode.CINEMA) }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(if(isRecording) "Stop Rekaman" else "Mulai Rekaman", color = Color.Yellow, modifier = Modifier.clickable { toggleVideo() })
+
+            Box(
+                Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
+                    .background(Color.White, CircleShape)
+                    .clickable { /* Logika jepret */ }
+            )
         }
     }
+}
+
+@Composable
+private fun ModeText(text: String, selected: Boolean, onClick: () -> Unit) {
+    Text(text = text, color = if (selected) Color.Yellow else Color.White, fontSize = 14.sp, modifier = Modifier.clickable { onClick() })
 }
