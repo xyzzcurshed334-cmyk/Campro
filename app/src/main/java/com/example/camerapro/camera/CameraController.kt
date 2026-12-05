@@ -1,5 +1,3 @@
-@file:OptIn(androidx.camera.core.ExperimentalGetImage::class)
-
 package com.example.camerapro.camera
 
 import android.content.ContentValues
@@ -26,7 +24,6 @@ class CameraController(private val context: Context) {
     var videoCapture: VideoCapture<Recorder>? = null; private set
     var camera: Camera? = null; private set
     private var activeRecording: Recording? = null
-    var isStabilizationSupported = false; private set
 
     suspend fun bind(owner: LifecycleOwner, previewView: PreviewView) {
         val fut = ProcessCameraProvider.getInstance(context)
@@ -43,6 +40,7 @@ class CameraController(private val context: Context) {
             .setFlashMode(ImageCapture.FLASH_MODE_AUTO)
             .build()
             
+        // Video distabilkan otomatis oleh sistem tanpa kode tambahan (jika HP support)
         val videoCap = VideoCapture.withOutput(
             Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD)).build()
         )
@@ -52,17 +50,6 @@ class CameraController(private val context: Context) {
         camera = provider!!.bindToLifecycle(
             owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, videoCap
         )
-        
-        try {
-            val cameraInfo = camera?.cameraInfo
-            @Suppress("OPT_IN_USAGE")
-if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) { = true
-            }
-        } catch (e: Exception) { }
-    }
-
-    fun setStabilization(enabled: Boolean) {
-        if (isStabilizationSupported) videoCapture?.setVideoStabilizationEnabled(enabled)
     }
 
     fun setFlashMode(mode: Int) {
