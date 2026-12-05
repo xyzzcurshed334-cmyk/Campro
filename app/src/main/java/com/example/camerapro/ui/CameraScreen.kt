@@ -88,9 +88,9 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
 
             Box(
-                Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
-                    .background(Color.White, CircleShape)
-                    .clickable { /* Logika jepret */ }
+    Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
+        .background(Color.White, CircleShape)
+        .clickable { vm.takePhoto() } // <-- Tambahkan ini
             )
         }
     }
