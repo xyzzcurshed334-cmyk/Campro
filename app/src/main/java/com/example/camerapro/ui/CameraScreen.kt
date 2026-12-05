@@ -30,11 +30,11 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val lifecycle = LocalLifecycleOwner.current
     val mode by vm.mode.collectAsState()
     val zoom by vm.zoom.collectAsState()
+    val flashMode by vm.flashMode.collectAsState()
     val isLiveOn by vm.isLivePhotoEnabled.collectAsState()
     val lastUri by vm.lastMediaUri.collectAsState()
     val recording by vm.recording.collectAsState()
     val elapsed by vm.elapsedMs.collectAsState()
-    var isStabEnabled by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -51,28 +51,27 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
         )
 
-        // TOP BAR (Stab, Zoom, Live Photo)
+        // TOP BAR
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Kiri: Stabilizer
-            if (vm.controller.isStabilizationSupported) {
-                Text("Stab: ${if(isStabEnabled) "On" else "Off"}", color = if(isStabEnabled) Color.Green else Color.Red, modifier = Modifier.clickable { 
-                    isStabEnabled = !isStabEnabled
-                    vm.controller.setStabilization(isStabEnabled)
-                })
-            } else { Spacer(Modifier.width(1.dp)) }
+            // Kiri: Flash
+            Text(
+                text = when(flashMode) { 0 -> "⚡ Auto"; 1 -> "⚡ On"; else -> "⚡ Off" },
+                color = if (flashMode == 2) Color.Gray else Color.Yellow,
+                modifier = Modifier.clickable { vm.toggleFlash() }
+            )
 
-            // Tengah: Zoom Indicator
+            // Tengah: Zoom
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
                     Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
                 }
             }
 
-            // Kanan: Toggle Live Photo (Hanya di mode FOTO)
+            // Kanan: Live Photo
             if (mode == CameraMode.PHOTO) {
                 Text("LIVE", color = if(isLiveOn) Color.Yellow else Color.Gray, modifier = Modifier.clickable { vm.toggleLivePhoto() })
             } else { Spacer(Modifier.width(1.dp)) }
