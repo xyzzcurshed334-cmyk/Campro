@@ -1,3 +1,5 @@
+@file:OptIn(androidx.camera.core.ExperimentalGetImage::class)
+
 package com.example.camerapro.camera
 
 import android.content.ContentValues
@@ -53,8 +55,8 @@ class CameraController(private val context: Context) {
         
         try {
             val cameraInfo = camera?.cameraInfo
-            if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) {
-                isStabilizationSupported = true
+            @Suppress("OPT_IN_USAGE")
+if (cameraInfo != null && cameraInfo.isPreviewStabilizationSupported) { = true
             }
         } catch (e: Exception) { }
     }
