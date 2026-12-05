@@ -8,17 +8,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -26,6 +30,10 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val lifecycle = LocalLifecycleOwner.current
     val mode by vm.mode.collectAsState()
     val zoom by vm.zoom.collectAsState()
+    val isLiveOn by vm.isLivePhotoEnabled.collectAsState()
+    val lastUri by vm.lastMediaUri.collectAsState()
+    val recording by vm.recording.collectAsState()
+    val elapsed by vm.elapsedMs.collectAsState()
     var isStabEnabled by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -43,36 +51,40 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
         )
 
-        // TOP BAR: Indikator Zoom & Tombol Stabilizer
+        // TOP BAR (Stab, Zoom, Live Photo)
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Tombol Stabilizer (Hanya muncul jika HP support)
+            // Kiri: Stabilizer
             if (vm.controller.isStabilizationSupported) {
-                Text(
-                    text = "Stab: ${if(isStabEnabled) "On" else "Off"}",
-                    color = if(isStabEnabled) Color.Green else Color.Red,
-                    modifier = Modifier.clickable { 
-                        isStabEnabled = !isStabEnabled
-                        vm.controller.setStabilization(isStabEnabled)
-                    }
-                )
-            } else {
-                Spacer(Modifier.width(1.dp)) // Placeholder jika tidak support
+                Text("Stab: ${if(isStabEnabled) "On" else "Off"}", color = if(isStabEnabled) Color.Green else Color.Red, modifier = Modifier.clickable { 
+                    isStabEnabled = !isStabEnabled
+                    vm.controller.setStabilization(isStabEnabled)
+                })
+            } else { Spacer(Modifier.width(1.dp)) }
+
+            // Tengah: Zoom Indicator
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
+                    Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
+                }
             }
 
-            // Indikator Zoom
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
-                    Text(
-                        text = "${z}x",
-                        color = if (zoom == z) Color.Yellow else Color.White,
-                        fontSize = 14.sp,
-                        modifier = Modifier.clickable { vm.setZoom(z) }
-                    )
-                }
+            // Kanan: Toggle Live Photo (Hanya di mode FOTO)
+            if (mode == CameraMode.PHOTO) {
+                Text("LIVE", color = if(isLiveOn) Color.Yellow else Color.Gray, modifier = Modifier.clickable { vm.toggleLivePhoto() })
+            } else { Spacer(Modifier.width(1.dp)) }
+        }
+
+        // Timer Rekaman
+        if (recording) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color.Red, RoundedCornerShape(8.dp)).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("● ${elapsed/1000}s", color = Color.White)
             }
         }
 
@@ -87,11 +99,30 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 ModeText("CINEMA", mode == CameraMode.CINEMA) { vm.setMode(CameraMode.CINEMA) }
             }
 
-            Box(
-    Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
-        .background(Color.White, CircleShape)
-        .clickable { vm.takePhoto() } // <-- Tambahkan ini
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Thumbnail Galeri
+                Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray).border(2.dp, Color.White, RoundedCornerShape(8.dp))) {
+                    if (lastUri != null) {
+                        AsyncImage(model = lastUri, contentDescription = "Thumbnail", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+
+                // Shutter Button
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
+                        .background(if (recording) Color.Red else Color.White, CircleShape)
+                        .clickable { vm.shutter() }
+                ) {
+                    if (recording) Box(Modifier.size(24.dp).background(Color.White))
+                }
+
+                Spacer(Modifier.size(60.dp))
+            }
         }
     }
 }
