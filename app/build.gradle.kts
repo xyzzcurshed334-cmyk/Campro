@@ -41,6 +41,7 @@ android {
 
 dependencies {
     implementation("com.google.code.findbugs:jsr305:3.0.2")
+    implementation("io.coil-kt:coil-compose:2.6.0")
 
     val cameraxVersion = "1.4.0"
     implementation("androidx.camera:camera-core:$cameraxVersion")
