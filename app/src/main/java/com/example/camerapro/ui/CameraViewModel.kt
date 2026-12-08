@@ -21,11 +21,15 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val _zoom = MutableStateFlow(1.0f)
     val zoom = _zoom.asStateFlow()
 
-    private val _flashMode = MutableStateFlow(0) // 0: Auto, 1: On, 2: Off
+    private val _flashMode = MutableStateFlow(0)
     val flashMode = _flashMode.asStateFlow()
 
     private val _lutFilter = MutableStateFlow(LutFilter.NORMAL)
     val lutFilter = _lutFilter.asStateFlow()
+
+    // State Tombol Live Photo
+    private val _isLivePhotoEnabled = MutableStateFlow(false)
+    val isLivePhotoEnabled = _isLivePhotoEnabled.asStateFlow()
 
     private val _lastMediaUri = MutableStateFlow<Uri?>(null)
     val lastMediaUri = _lastMediaUri.asStateFlow()
@@ -54,7 +58,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLut(lut: LutFilter) {
         _lutFilter.value = lut
-        // Efek LUT sekarang diproses secara ringan di UI (Preview), bukan di hardware kamera
+    }
+
+    // Fungsi Tombol Live Photo
+    fun toggleLivePhoto() {
+        _isLivePhotoEnabled.value = !_isLivePhotoEnabled.value
     }
 
     fun shutter() {
