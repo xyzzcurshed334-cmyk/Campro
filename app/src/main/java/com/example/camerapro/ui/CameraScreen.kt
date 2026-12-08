@@ -1,5 +1,7 @@
 package com.example.camerapro.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.view.ViewGroup
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -19,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,10 +33,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val lifecycle = LocalLifecycleOwner.current
+    val context = LocalContext.current
     val mode by vm.mode.collectAsState()
     val zoom by vm.zoom.collectAsState()
     val flashMode by vm.flashMode.collectAsState()
     val currentLut by vm.lutFilter.collectAsState()
+    val isLiveOn by vm.isLivePhotoEnabled.collectAsState()
     val lastUri by vm.lastMediaUri.collectAsState()
     val recording by vm.recording.collectAsState()
     val elapsed by vm.elapsedMs.collectAsState()
@@ -55,7 +60,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
         )
 
-        // TOP BAR (Flash & Zoom)
+        // TOP BAR (Flash, Zoom, Live Photo)
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -68,12 +73,17 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 modifier = Modifier.clickable { vm.toggleFlash() }
             )
             
-            // Zoom
+            // Zoom (0.6x - 10x)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
                     Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
                 }
             }
+
+            // Tombol Live Photo (Hanya di mode FOTO)
+            if (mode == CameraMode.PHOTO) {
+                Text("LIVE", color = if(isLiveOn) Color.Yellow else Color.Gray, modifier = Modifier.clickable { vm.toggleLivePhoto() })
+            } else { Spacer(Modifier.width(20.dp)) }
         }
 
         // TIMER REKAMAN
@@ -91,7 +101,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // SCROLLABLE LUT FILTER (Pilihan Warna)
+            // SCROLLABLE LUT FILTER
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -121,9 +131,33 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 Modifier.fillMaxWidth().padding(horizontal = 30.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Thumbnail Galeri (Kiri)
+                // Thumbnail Galeri (Bisa Diklik)
                 Box(
-                    Modifier.align(Alignment.CenterStart).size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray).border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.DarkGray)
+                        .border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                        .clickable {
+                            // Perintah untuk membuka Galeri HP
+                            if (lastUri != null) {
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(lastUri, "image/*")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                try {
+                                    context.startActivity(intent)
+                                } catch (e: Exception) {
+                                    // Jika video, coba buka sebagai video
+                                    val videoIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(lastUri, "video/*")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(videoIntent)
+                                }
+                            }
+                        }
                 ) {
                     if (lastUri != null) {
                         AsyncImage(model = lastUri, contentDescription = "Thumbnail", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
