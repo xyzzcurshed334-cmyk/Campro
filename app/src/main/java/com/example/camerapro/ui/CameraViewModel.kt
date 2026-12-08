@@ -21,10 +21,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val _zoom = MutableStateFlow(1.0f)
     val zoom = _zoom.asStateFlow()
 
-    private val _flashMode = MutableStateFlow(0)
+    private val _flashMode = MutableStateFlow(0) // 0: Auto, 1: On, 2: Off
     val flashMode = _flashMode.asStateFlow()
 
-    // Status LUT
     private val _lutFilter = MutableStateFlow(LutFilter.NORMAL)
     val lutFilter = _lutFilter.asStateFlow()
 
@@ -53,9 +52,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         controller.setFlashMode(_flashMode.value)
     }
 
-    // Fungsi Ganti LUT
     fun setLut(lut: LutFilter) {
         _lutFilter.value = lut
+        // Efek LUT sekarang diproses secara ringan di UI (Preview), bukan di hardware kamera
     }
 
     fun shutter() {
@@ -68,8 +67,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun takePhoto() {
         viewModelScope.launch {
-            // Kirim filter LUT yang dipilih ke controller saat memotret
-            val uri = controller.takePhotoToGallery(_lutFilter.value)
+            val uri = controller.takePhotoToGallery()
             if (uri != null) _lastMediaUri.value = uri
         }
     }
