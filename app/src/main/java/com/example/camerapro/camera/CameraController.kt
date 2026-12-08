@@ -22,10 +22,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.example.camerapro.ui.LutFilter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.coroutines.resume
 
 class CameraController(private val context: Context) {
@@ -84,7 +85,7 @@ class CameraController(private val context: Context) {
         cap.takePicture(outputOptions, ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    // Proses LUT di background thread
+                    // Jalankan di CoroutineScope(Dispatchers.IO) agar bisa memanggil suspend function
                     kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
                         val finalUri = applyLutAndSave(tempFile, lut, name)
                         withContext(Dispatchers.Main) { c.resume(finalUri) }
@@ -99,8 +100,9 @@ class CameraController(private val context: Context) {
     private suspend fun applyLutAndSave(tempFile: File, lut: LutFilter, name: String): Uri? = withContext(Dispatchers.IO) {
         try {
             if (lut == LutFilter.NORMAL) {
-                // Simpan langsung tanpa edit
-                return@withContext saveToGallery(tempFile.readBytes(), name)
+                val bytes = tempFile.readBytes()
+                tempFile.delete()
+                return@withContext saveToGallery(bytes, name)
             }
 
             val original = BitmapFactory.decodeFile(tempFile.absolutePath)
@@ -111,12 +113,11 @@ class CameraController(private val context: Context) {
             val canvas = Canvas(filteredBitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-            // Matriks Warna (LUT Sederhana)
             val colorMatrix = when (lut) {
                 LutFilter.CINEMA -> ColorMatrix(floatArrayOf(
-                    1.1f, 0f, 0f, 0f, 5f,   // Red boost
-                    0f, 1.0f, 0f, 0f, 0f,   // Green neutral
-                    0f, 0f, 1.2f, 0f, 10f,  // Blue boost
+                    1.1f, 0f, 0f, 0f, 5f,
+                    0f, 1.0f, 0f, 0f, 0f,
+                    0f, 0f, 1.2f, 0f, 10f,
                     0f, 0f, 0f, 1f, 0f))
                 LutFilter.NOIR -> ColorMatrix().apply { setSaturation(0f) }
                 LutFilter.VINTAGE -> ColorMatrix(floatArrayOf(
@@ -135,7 +136,7 @@ class CameraController(private val context: Context) {
             paint.colorFilter = ColorMatrixColorFilter(colorMatrix)
             canvas.drawBitmap(original, 0f, 0f, paint)
 
-            val outputStream = java.io.ByteArrayOutputStream()
+            val outputStream = ByteArrayOutputStream()
             filteredBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)
             val finalBytes = outputStream.toByteArray()
             
@@ -143,10 +144,12 @@ class CameraController(private val context: Context) {
             return@withContext saveToGallery(finalBytes, name)
         } catch (e: Exception) {
             e.printStackTrace()
+            tempFile.delete()
             return@withContext null
         }
     }
 
+    // Fungsi saveToGallery dipisah agar tidak memicu error suspend function
     private fun saveToGallery(bytes: ByteArray, name: String): Uri? {
         val contentValues = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
