@@ -61,9 +61,11 @@ class CameraController(private val context: Context) {
     fun setZoom(zoomRatio: Float) {
         camera?.cameraControl?.setZoomRatio(zoomRatio)
     }
-    fun getMaxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+    
+    fun getMaxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 10f
     fun getMinZoom(): Float = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
 
+    // Fungsi Foto (Tersambung ke tombol)
     suspend fun takePhotoToGallery(): Uri? = suspendCancellableCoroutine { c ->
         val cap = imageCapture ?: return@suspendCancellableCoroutine c.resume(null)
         val name = "IMG_${System.currentTimeMillis()}.jpg"
@@ -87,6 +89,7 @@ class CameraController(private val context: Context) {
             })
     }
 
+    // Fungsi Video (Tersambung ke tombol)
     fun startRecordingToGallery(onStatus: (Long) -> Unit, onFinish: (Boolean, Uri?) -> Unit) {
         if (activeRecording != null) return
         val vc = videoCapture ?: run { onFinish(false, null); return }
