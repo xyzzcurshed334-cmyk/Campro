@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -31,7 +33,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val mode by vm.mode.collectAsState()
     val zoom by vm.zoom.collectAsState()
     val flashMode by vm.flashMode.collectAsState()
-    val isLiveOn by vm.isLivePhotoEnabled.collectAsState()
+    val currentLut by vm.lutFilter.collectAsState()
     val lastUri by vm.lastMediaUri.collectAsState()
     val recording by vm.recording.collectAsState()
     val elapsed by vm.elapsedMs.collectAsState()
@@ -51,33 +53,25 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
         )
 
-        // TOP BAR
+        // TOP BAR (Flash & Zoom)
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Kiri: Flash
             Text(
                 text = when(flashMode) { 0 -> "⚡ Auto"; 1 -> "⚡ On"; else -> "⚡ Off" },
                 color = if (flashMode == 2) Color.Gray else Color.Yellow,
                 modifier = Modifier.clickable { vm.toggleFlash() }
             )
-
-            // Tengah: Zoom
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
                     Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
                 }
             }
-
-            // Kanan: Live Photo
-            if (mode == CameraMode.PHOTO) {
-                Text("LIVE", color = if(isLiveOn) Color.Yellow else Color.Gray, modifier = Modifier.clickable { vm.toggleLivePhoto() })
-            } else { Spacer(Modifier.width(1.dp)) }
         }
 
-        // Timer Rekaman
+        // TIMER
         if (recording) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color.Red, RoundedCornerShape(8.dp)).padding(8.dp),
@@ -89,10 +83,28 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
 
         // BOTTOM CONTROLS
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 40.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(bottom = 30.dp)) {
+            // SCROLLABLE LUT FILTER
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp)
+            ) {
+                items(LutFilter.entries) { lut ->
+                    Box(
+                        Modifier
+                            .background(if (currentLut == lut) Color.Yellow else Color.DarkGray, RoundedCornerShape(20.dp))
+                            .clickable { vm.setLut(lut) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(lut.name, color = if (currentLut == lut) Color.Black else Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(bottom = 20.dp)) {
                 ModeText("FOTO", mode == CameraMode.PHOTO) { vm.setMode(CameraMode.PHOTO) }
                 ModeText("VIDEO", mode == CameraMode.VIDEO) { vm.setMode(CameraMode.VIDEO) }
                 ModeText("CINEMA", mode == CameraMode.CINEMA) { vm.setMode(CameraMode.CINEMA) }
