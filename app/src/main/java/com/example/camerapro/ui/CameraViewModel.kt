@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 enum class CameraMode { PHOTO, VIDEO, CINEMA }
+enum class LutFilter { NORMAL, CINEMA, NOIR, VINTAGE, WARM }
 
 class CameraViewModel(app: Application) : AndroidViewModel(app) {
     val controller = CameraController(app)
@@ -20,11 +21,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val _zoom = MutableStateFlow(1.0f)
     val zoom = _zoom.asStateFlow()
 
-    private val _flashMode = MutableStateFlow(0) // 0: Auto, 1: On, 2: Off
+    private val _flashMode = MutableStateFlow(0)
     val flashMode = _flashMode.asStateFlow()
 
-    private val _isLivePhotoEnabled = MutableStateFlow(false)
-    val isLivePhotoEnabled = _isLivePhotoEnabled.asStateFlow()
+    // Status LUT
+    private val _lutFilter = MutableStateFlow(LutFilter.NORMAL)
+    val lutFilter = _lutFilter.asStateFlow()
 
     private val _lastMediaUri = MutableStateFlow<Uri?>(null)
     val lastMediaUri = _lastMediaUri.asStateFlow()
@@ -51,7 +53,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         controller.setFlashMode(_flashMode.value)
     }
 
-    fun toggleLivePhoto() { _isLivePhotoEnabled.value = !_isLivePhotoEnabled.value }
+    // Fungsi Ganti LUT
+    fun setLut(lut: LutFilter) {
+        _lutFilter.value = lut
+    }
 
     fun shutter() {
         if (_mode.value == CameraMode.PHOTO) {
@@ -63,7 +68,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun takePhoto() {
         viewModelScope.launch {
-            val uri = controller.takePhotoToGallery()
+            // Kirim filter LUT yang dipilih ke controller saat memotret
+            val uri = controller.takePhotoToGallery(_lutFilter.value)
             if (uri != null) _lastMediaUri.value = uri
         }
     }
