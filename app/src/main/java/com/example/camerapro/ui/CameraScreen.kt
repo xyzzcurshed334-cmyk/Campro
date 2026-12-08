@@ -17,9 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -42,22 +39,9 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val elapsed by vm.elapsedMs.collectAsState()
     val scope = rememberCoroutineScope()
 
-    // Matriks Warna (LUT) Real-time
-    val colorMatrix = remember(currentLut) {
-        when (currentLut) {
-            LutFilter.CINEMA -> ColorMatrix(floatArrayOf(
-                1.1f, 0f, 0f, 0f, 5f, 0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 1.2f, 0f, 10f, 0f, 0f, 0f, 1f, 0f))
-            LutFilter.NOIR -> ColorMatrix().apply { setToSaturation(0f) }
-            LutFilter.VINTAGE -> ColorMatrix(floatArrayOf(
-                1.2f, 0f, 0f, 0f, 10f, 0f, 1.0f, 0f, 0f, 5f, 0f, 0f, 0.8f, 0f, -5f, 0f, 0f, 0f, 1f, 0f))
-            LutFilter.WARM -> ColorMatrix(floatArrayOf(
-                1.3f, 0f, 0f, 0f, 10f, 0f, 1.1f, 0f, 0f, 5f, 0f, 0f, 0.9f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-            else -> null // Normal
-        }
-    }
-
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // PREVIEW + EFEK LUT REALTIME
+        
+        // PREVIEW KAMERA
         AndroidView(
             factory = { ctx ->
                 PreviewView(ctx).apply {
@@ -66,20 +50,9 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 }
             },
             update = { pv -> scope.launch { vm.controller.bind(lifecycle, pv) } },
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithContent {
-                    drawIntoCanvas { canvas ->
-                        val paint = android.graphics.Paint()
-                        colorMatrix?.let { paint.colorFilter = android.graphics.ColorMatrixColorFilter(it.values) }
-                        val saveCount = canvas.saveLayer(android.graphics.RectF(0f, 0f, size.width, size.height), paint)
-                        drawContent()
-                        canvas.restoreToCount(saveCount)
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, _, zoomChange, _ -> vm.updateZoomFromPinch(zoomChange) }
-                }
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTransformGestures { _, _, zoomChange, _ -> vm.updateZoomFromPinch(zoomChange) }
+            }
         )
 
         // TOP BAR (Flash & Zoom)
@@ -88,14 +61,14 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // TOMBOL FLASH DI SINI
+            // Tombol Flash
             Text(
                 text = when(flashMode) { 0 -> "⚡ Auto"; 1 -> "⚡ On"; else -> "⚡ Off" },
                 color = if (flashMode == 2) Color.Gray else Color.Yellow,
                 modifier = Modifier.clickable { vm.toggleFlash() }
             )
             
-            // ZOOM
+            // Zoom
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
                     Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
@@ -103,7 +76,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             }
         }
 
-        // TIMER
+        // TIMER REKAMAN
         if (recording) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color.Red, RoundedCornerShape(8.dp)).padding(8.dp),
@@ -118,7 +91,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // SCROLLABLE LUT FILTER
+            // SCROLLABLE LUT FILTER (Pilihan Warna)
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -136,7 +109,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 }
             }
 
-            // MODE TEXT
+            // MODE TEXT (FOTO, VIDEO, CINEMA)
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(bottom = 20.dp)) {
                 ModeText("FOTO", mode == CameraMode.PHOTO) { vm.setMode(CameraMode.PHOTO) }
                 ModeText("VIDEO", mode == CameraMode.VIDEO) { vm.setMode(CameraMode.VIDEO) }
@@ -148,7 +121,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 Modifier.fillMaxWidth().padding(horizontal = 30.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Thumbnail (Posisi Kiri)
+                // Thumbnail Galeri (Kiri)
                 Box(
                     Modifier.align(Alignment.CenterStart).size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray).border(2.dp, Color.White, RoundedCornerShape(8.dp))
                 ) {
@@ -157,7 +130,7 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                     }
                 }
 
-                // Shutter Button (Posisi Tengah)
+                // Shutter Button (Tengah)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
