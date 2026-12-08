@@ -17,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -39,7 +42,22 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
     val elapsed by vm.elapsedMs.collectAsState()
     val scope = rememberCoroutineScope()
 
+    // Matriks Warna (LUT) Real-time
+    val colorMatrix = remember(currentLut) {
+        when (currentLut) {
+            LutFilter.CINEMA -> ColorMatrix(floatArrayOf(
+                1.1f, 0f, 0f, 0f, 5f, 0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 1.2f, 0f, 10f, 0f, 0f, 0f, 1f, 0f))
+            LutFilter.NOIR -> ColorMatrix().apply { setToSaturation(0f) }
+            LutFilter.VINTAGE -> ColorMatrix(floatArrayOf(
+                1.2f, 0f, 0f, 0f, 10f, 0f, 1.0f, 0f, 0f, 5f, 0f, 0f, 0.8f, 0f, -5f, 0f, 0f, 0f, 1f, 0f))
+            LutFilter.WARM -> ColorMatrix(floatArrayOf(
+                1.3f, 0f, 0f, 0f, 10f, 0f, 1.1f, 0f, 0f, 5f, 0f, 0f, 0.9f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+            else -> null // Normal
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // PREVIEW + EFEK LUT REALTIME
         AndroidView(
             factory = { ctx ->
                 PreviewView(ctx).apply {
@@ -48,9 +66,20 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 }
             },
             update = { pv -> scope.launch { vm.controller.bind(lifecycle, pv) } },
-            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTransformGestures { _, _, zoomChange, _ -> vm.updateZoomFromPinch(zoomChange) }
-            }
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    drawIntoCanvas { canvas ->
+                        val paint = android.graphics.Paint()
+                        colorMatrix?.let { paint.colorFilter = android.graphics.ColorMatrixColorFilter(it.values) }
+                        val saveCount = canvas.saveLayer(android.graphics.RectF(0f, 0f, size.width, size.height), paint)
+                        drawContent()
+                        canvas.restoreToCount(saveCount)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoomChange, _ -> vm.updateZoomFromPinch(zoomChange) }
+                }
         )
 
         // TOP BAR (Flash & Zoom)
@@ -59,11 +88,14 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // TOMBOL FLASH DI SINI
             Text(
                 text = when(flashMode) { 0 -> "⚡ Auto"; 1 -> "⚡ On"; else -> "⚡ Off" },
                 color = if (flashMode == 2) Color.Gray else Color.Yellow,
                 modifier = Modifier.clickable { vm.toggleFlash() }
             )
+            
+            // ZOOM
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(0.6f, 1f, 2f, 5f, 10f).forEach { z ->
                     Text("${z}x", color = if (zoom == z) Color.Yellow else Color.White, fontSize = 12.sp, modifier = Modifier.clickable { vm.setZoom(z) })
@@ -104,25 +136,28 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 }
             }
 
+            // MODE TEXT
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(bottom = 20.dp)) {
                 ModeText("FOTO", mode == CameraMode.PHOTO) { vm.setMode(CameraMode.PHOTO) }
                 ModeText("VIDEO", mode == CameraMode.VIDEO) { vm.setMode(CameraMode.VIDEO) }
                 ModeText("CINEMA", mode == CameraMode.CINEMA) { vm.setMode(CameraMode.CINEMA) }
             }
 
-            Row(
+            // SHUTTER & THUMBNAIL
+            Box(
                 Modifier.fillMaxWidth().padding(horizontal = 30.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
-                // Thumbnail Galeri
-                Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray).border(2.dp, Color.White, RoundedCornerShape(8.dp))) {
+                // Thumbnail (Posisi Kiri)
+                Box(
+                    Modifier.align(Alignment.CenterStart).size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray).border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                ) {
                     if (lastUri != null) {
                         AsyncImage(model = lastUri, contentDescription = "Thumbnail", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
 
-                // Shutter Button
+                // Shutter Button (Posisi Tengah)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(80.dp).border(4.dp, Color.White, CircleShape).padding(6.dp)
@@ -131,8 +166,6 @@ fun CameraScreen(vm: CameraViewModel = viewModel()) {
                 ) {
                     if (recording) Box(Modifier.size(24.dp).background(Color.White))
                 }
-
-                Spacer(Modifier.size(60.dp))
             }
         }
     }
